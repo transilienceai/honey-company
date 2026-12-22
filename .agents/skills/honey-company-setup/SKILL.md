@@ -1,6 +1,6 @@
 ---
 name: honey-company-setup
-description: Set up or customize the Honey Company defensive simulation kit, test its two offline examples, and prepare isolated Cloudflare Workers and D1 deployments. Use for initial setup, deployment review or a new fictional site.
+description: Set up or customize the Honey Company defensive simulation kit, test its two offline examples, and prepare isolated Cloudflare Workers and D1 deployments. Use for deployment review or setup of an existing kit. Use honey-company-create for a new business brief.
 ---
 
 # Set up Honey Company

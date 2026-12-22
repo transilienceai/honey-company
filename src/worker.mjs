@@ -1,3 +1,4 @@
+import {application} from './app.mjs';
 import {companies,records} from './companies.mjs';
 import {page} from './pages.mjs';
 import {mark} from './art.mjs';
@@ -10,7 +11,7 @@ const headers={
 };
 const json=(surface,action,data,status=200)=>({surface,action,status,body:JSON.stringify(data,null,2),type:'application/json'});
 const raw=(surface,action,body,type='text/plain',status=200)=>({surface,action,body,type,status});
-const pages=new Map([['/','home'],['/company','team'],['/developers','docs'],['/status','status'],['/privacy','notice'],['/workspace','queue'],['/workspace/review','filter']]);
+const pages=new Map([['/','home'],['/company','team'],['/plans','plans'],['/resources','resources'],['/developers','docs'],['/status','status'],['/privacy','notice'],['/workspace','queue'],['/workspace/review','filter']]);
 
 function classifyUnknown(path) {
   const p=path.toLowerCase();
@@ -66,6 +67,21 @@ async function route(req,site,domain) {
   const {pathname:path,hostname}=new URL(req.url);
   const read=['GET','HEAD'].includes(req.method);
   const api='/api/v1/'+site.noun;
+  const appHost=domain && hostname==='app.'+domain;
+  if(path==='/icon.svg'||path==='/favicon.ico'){
+    if(!read) return json('blocked','asset',{error:'Read only'},405);
+    return raw('asset','icon',mark(site.noun==='payouts'),'image/svg+xml');
+  }
+  if(appHost||(!domain && (path==='/app'||path.startsWith('/app/')))) return application(req,site,domain);
+  const service=domain&&(hostname==='docs.'+domain?'/developers':hostname==='status.'+domain?'/status':null);
+  if(service){
+    if(!read) return json('blocked','service',{error:'Read only'},405);
+    if(path==='/') return raw('web',pages.get(service),page(site,service,domain,true),'text/html');
+    if(path==='/robots.txt') return raw('discovery','robots','User-agent: *\nDisallow: /\n');
+    return json('probe',classifyUnknown(path),{error:'Not found'},404);
+  }
+  if(domain&&[domain,'www.'+domain].includes(hostname)&&['/login','/app'].includes(path)&&read)
+    return {...raw('web','sign-in-link',null,'text/plain',302),extra:{Location:'https://app.'+domain+'/login'}};
   if(domain && hostname==='k8s.'+domain) {
     if(!read) return json('k8s','blocked',{error:'Read only'},405);
     return clusterSample(path,site);
@@ -83,7 +99,6 @@ async function route(req,site,domain) {
   }
   if(path.startsWith('/infra/aws/')) return read?awsSample(path,site):json('aws','blocked',{error:'Read only'},405);
   if(!read) return json('blocked',classifyUnknown(path),{error:'Read only'},405);
-  if(path==='/icon.svg'||path==='/favicon.ico') return raw('asset','icon',mark(site.noun==='payouts'),'image/svg+xml');
   if(path==='/robots.txt') return raw('discovery','robots','User-agent: *\nDisallow: /\n');
   if(path==='/healthz') return json('infra','health',{service:site.name,build:site.build,simulation:true});
   const release='/releases/'+site.build+'.json';
@@ -105,11 +120,11 @@ async function route(req,site,domain) {
   if(path===manifest) return json('artifact','manifest-ref',{simulation:true,format:'sample-index',ids:site.rows.map(row=>row[0])});
   if(path===api) return json('api','collection',{simulation:true,items:records(site).map(({id,name,status})=>({id,name,status,href:api+'/'+id}))});
   if(site.rows.some(([id])=>path===api+'/'+id)) return json('api','record',{simulation:true,...records(site).find(r=>path===api+'/'+r.id)});
-  if(pages.has(path)) return raw('web',pages.get(path),page(site,path),'text/html');
-  if(site.rows.some(([id])=>path==='/workspace/'+id)) return raw('web','detail',page(site,path),'text/html');
+  if(pages.has(path)) return raw('web',pages.get(path),page(site,path,domain),'text/html');
+  if(site.rows.some(([id])=>path==='/workspace/'+id)) return raw('web','detail',page(site,path,domain),'text/html');
   const action=classifyUnknown(path);
   if(action!=='other') return json('probe',action,{error:'Not found'},404);
-  return raw('unknown',action,page(site,'/missing'),'text/html',404);
+  return raw('unknown',action,page(site,'/missing',domain),'text/html',404);
 }
 
 async function count(env,req,{surface,action,status}) {
@@ -130,11 +145,15 @@ export default {
     if(!Object.hasOwn(companies,env.SITE)) return new Response('Unconfigured',{status:503});
     const site=companies[env.SITE];
     const result=await route(req,site,env.PUBLIC_DOMAIN);
+    const appHeaders=result.surface==='app'?{
+      'Content-Security-Policy':headers['Content-Security-Policy'].replace("form-action 'none'","form-action 'self'"),
+      'Referrer-Policy':'same-origin'
+    }:{};
     ctx.waitUntil(count(env,req,result));
     return new Response(req.method==='HEAD'?null:result.body,{
       status:result.status,
-      headers:{...headers,'Content-Type':result.type+'; charset=utf-8',
-        ...(result.status===405?{Allow:result.surface==='mcp'?'POST':'GET, HEAD'}:{})}
+      headers:{...headers,...appHeaders,...result.extra,'Content-Type':result.type+'; charset=utf-8',
+        ...(result.status===405?{Allow:result.surface==='mcp'?'POST':result.surface==='app'?'GET, HEAD, POST':'GET, HEAD'}:{})}
     });
   },
   async scheduled(_event,env) {

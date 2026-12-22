@@ -114,7 +114,7 @@ const $=id=>document.getElementById(id);
 const nf=n=>n.toLocaleString('en-US');
 const time=(seconds,short=false)=>new Date(seconds*1000).toLocaleString('en-US',{timeZone:'America/New_York',...(short?{}:{month:'short',day:'numeric'}),hour:'numeric',minute:'2-digit'});
 const sites={finance:['Juniper Ledger','#ffa878'],health:['Meadowpath Health','#69d7ba']};
-const surfaces={web:'Website',mcp:'MCP',discovery:'Discovery',api:'API',aws:'AWS sample',k8s:'Kubernetes sample',ci:'Build pipeline',artifact:'Manifest object',infra:'Infrastructure',probe:'Path probes',blocked:'Blocked methods',unknown:'Other 404s'};
+const surfaces={web:'Website',app:'Demo sessions',mcp:'MCP',discovery:'Discovery',api:'API',aws:'AWS sample',k8s:'Kubernetes sample',ci:'Build pipeline',artifact:'Manifest object',infra:'Infrastructure',probe:'Path probes',blocked:'Blocked methods',unknown:'Other 404s'};
 const total=rows=>rows.reduce((n,r)=>n+r.hits,0);
 for(const [key,label] of Object.entries(surfaces)) $('area').add(new Option(label,key));
 const frozen=location.protocol==='file:';

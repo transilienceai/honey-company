@@ -1,0 +1,4 @@
+interface:
+  display_name: "Honey Company Creator"
+  short_description: "Turn a business brief into a tested local simulation"
+  default_prompt: "Use $honey-company-create to invent a fintech for independent stores, build the local kit and verify one settlement and the dashboard. Keep everything offline."

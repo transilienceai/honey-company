@@ -86,16 +86,72 @@ for(const name in companies){
       assert.ok(!JSON.stringify(counts()).includes(marker));
     }
   });
+  test(name+' service links and browser-only demo sessions',async()=>{
+    const {env,get,counts}=fixture(name);
+    const domain=env.PUBLIC_DOMAIN='demo.example';
+    const host='app.'+domain;
+    const request=(path,init)=>get(path,init,host);
+    const home=await (await get('/',{},domain)).text();
+    const login='https://'+host+'/login';
+    assert.ok(home.includes(login));
+    assert.equal((await get('/login',{},domain)).headers.get('Location'),login);
+    for(const service of ['docs','status']){
+      const serviceHost=service+'.'+domain;
+      assert.ok(home.includes('https://'+serviceHost+'/'));
+      const page=await (await get('/',{},serviceHost)).text();
+      assert.ok(page.includes(login)&&page.includes('https://api.'+domain+api));
+      assert.doesNotMatch(page,/<a [^>]*href="\//);
+      assert.equal((await get('/workspace',{},serviceHost)).status,404);
+    }
+    const loginPage=await request('/login');
+    const html=await loginPage.text();
+    assert.ok(html.includes('Sign in to '+site.name));
+    assert.doesNotMatch(html,/<(input|script|iframe|textarea)[ >]/i);
+    assert.equal((html.match(/<form /g)||[]).length,2);
+    assert.equal(loginPage.headers.get('Set-Cookie'),null);
+    for(const path of ['/dashboard','/reports','/export.csv','/records/'+site.rows[0][0]]){
+      assert.equal((await request(path)).headers.get('Location'),'/login');
+    }
+    const headers={'Content-Type':'application/x-www-form-urlencoded',Origin:'https://'+host};
+    const post=(path,overrides={},body)=>request(path,{method:'POST',headers:{...headers,...overrides},body});
+    assert.equal((await post('/session/1',{Origin:'https://elsewhere.example'})).status,403);
+    assert.equal((await post('/session/0',{},'PRIVATE_MARKER')).status,415);
+    assert.equal((await post('/session/0?x=PRIVATE_MARKER')).status,403);
+    const id=site.rows[0][0];
+    assert.equal((await post('/review/'+id)).status,403);
+    const session=await post('/session/1');
+    assert.equal(session.status,303);
+    assert.equal(session.headers.get('Location'),'/dashboard');
+    const cookie=res=>res.headers.get('Set-Cookie').split(';')[0];
+    assert.match(session.headers.get('Set-Cookie'),/^__Host-demo_\w+=1-0; Path=\/; HttpOnly; SameSite=Lax; Max-Age=1800; Secure$/);
+    const signed={Cookie:cookie(session)};
+    const view=async(path,h=signed)=>(await request(path,{headers:h})).text();
+    assert.ok((await view('/dashboard')).includes(site.people[2][0]));
+    assert.ok((await view('/reviewed')).includes('No reviews yet'));
+    assert.ok((await view('/records/'+id)).includes('Mark as reviewed'));
+    assert.equal((await request('/records/'+other.rows[0][0],{headers:signed})).status,404);
+    const marked={Cookie:cookie(await post('/review/'+id,signed))};
+    assert.ok((await view('/records/'+id,marked)).includes('Undo review'));
+    assert.ok((await view('/reviewed',marked)).includes(id));
+    assert.ok((await view('/reports',marked)).includes('1 of 6 reviewed'));
+    const lines=(await view('/export.csv',marked)).trim().split('\r\n');
+    assert.equal(lines.length,7);
+    assert.ok(lines[1].endsWith('"Yes"'));
+    assert.equal(cookie(await post('/review/'+id,marked)),signed.Cookie);
+    assert.match((await post('/logout',marked)).headers.get('Set-Cookie'),/Max-Age=0/);
+    assert.ok(!JSON.stringify(counts()).includes('PRIVATE_MARKER'));
+  });
   test(name+' linked pages, data isolation and content protections', async ()=>{
     const {get}=fixture(name);
     const paths=new Set(['/']);
     for(const path of paths){
       const res=await get(path);
       assert.equal(res.status,200,path);
-      assert.match(res.headers.get('content-security-policy'),/form-action 'none'/);
+      assert.match(res.headers.get('content-security-policy'),path==='/app/login'?/form-action 'self'/:/form-action 'none'/);
       const data=await res.text();
       assert.ok(!data.includes(other.name) && !data.includes(other.rows[0][0]));
-      assert.doesNotMatch(data,/<(script|form|input|iframe)[ >]/i);
+      assert.doesNotMatch(data,/<(script|input|iframe)[ >]/i);
+      if(path!=='/app/login') assert.doesNotMatch(data,/<form[ >]/i);
       for(const m of data.matchAll(/href="([^"]+)"/g)){
         assert.match(m[1],/^[\/#]/);
         if(!m[1].startsWith('#')) paths.add(m[1].split('#')[0]);

@@ -2,13 +2,27 @@
 import {lstat,readFile,mkdir,writeFile} from 'node:fs/promises';
 import {join,dirname,relative,resolve} from 'node:path';
 
+import {createEdition,renderEdition} from './create.mjs';
+
+const args=process.argv.slice(2);
+if(args.length && (args.length!==2||args[0]!=='--brief')) throw Error('Usage: node ops/release.mjs [--brief local/brief.json]');
+let edition;
+if(args.length){
+  const info=await lstat(args[1]);
+  if(!info.isFile()||info.size>8192) throw Error('Use a plain JSON file up to 8 KiB');
+  let brief;
+  try { brief=JSON.parse(await readFile(args[1],'utf8')); }
+  catch { throw Error('Unable to read JSON brief'); }
+  edition=createEdition(brief);
+}
+
 const files=[
   'README.md','LICENSE','SECURITY.md','.gitignore','schema.sql',
-  ...['companies','pages','styles','art','agent','worker'].map(k=>'src/'+k+'.mjs'),
-  'ops/dashboard.html','ops/console.mjs','ops/configure.mjs','ops/check.mjs','ops/release.mjs',
-  'tests/worker.test.mjs','tests/configure.test.mjs',
-  ...['setup','customize','operate','release'].map(k=>'runbooks/'+k+'.md'),
-  ...['setup','operations'].flatMap(k=>['SKILL.md','agents/openai.yaml'].map(f=>'.agents/skills/honey-company-'+k+'/'+f))
+  ...['companies','app','pages','styles','art','agent','worker'].map(k=>'src/'+k+'.mjs'),
+  'ops/dashboard.html','ops/console.mjs','ops/configure.mjs','ops/check.mjs','ops/release.mjs','ops/create.mjs',
+  'tests/worker.test.mjs','tests/configure.test.mjs','tests/create.test.mjs',
+  ...['create','setup','customize','operate','release'].map(k=>'runbooks/'+k+'.md'),
+  ...['create','setup','operations'].flatMap(k=>['SKILL.md','agents/openai.yaml'].map(f=>'.agents/skills/honey-company-'+k+'/'+f))
 ];
 const reject=[
   /\b[0-9a-f]{32}\b/i,
@@ -29,7 +43,8 @@ for(const file of files){
   const parts=file.split('/');
   for(let i=1;i<parts.length;i++) await ensureRegular(parts.slice(0,i).join('/'),true);
   await ensureRegular(file);
-  const text=await readFile(file,'utf8');
+  const original=await readFile(file,'utf8');
+  const text=edition?renderEdition(file,original,edition):original;
   if(!text.trim()||text.includes('\0')||reject.some(rule=>rule.test(text)))
     throw Error('Review sensitive or invalid content in '+file);
   source.set(file,text);
@@ -44,7 +59,7 @@ for(const [file,body] of source){
 }
 await mkdir('release',{recursive:true});
 await ensureRegular('release',true);
-const destination=join('release','honey-company');
+const destination=join('release',edition?'my-company':'honey-company');
 await mkdir(destination);
 for(const [path,text] of source) {
   const dest=join(destination,path);

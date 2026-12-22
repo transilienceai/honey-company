@@ -7,6 +7,14 @@ Run two small, clearly labeled fictional companies and compare how clients use t
 | Juniper Ledger | Reconcile retail payouts | Select **Needs attention** and open Grove Paper. The deposit is $100 short. |
 | Meadowpath Health | Review referral paperwork | Open Alder Clinic, FM-321. The coverage form is missing. |
 
+## Create your own company
+
+Open this repository in a coding assistant and try the following prompt.
+
+> Use $honey-company-create to build a fintech for independent shops. Invent the brand and team, test a short deposit and show the local dashboard. Keep it offline.
+
+The [creation guide](runbooks/create.md) includes a two-company JSON brief and the command to generate a standalone edition. You can run it with Node alone. The original checkout stays intact.
+
 ## Run locally
 
 Use Node.js 24 or later with the built-in SQLite module. There are no npm dependencies. From the extracted kit root, run the following commands.
@@ -23,6 +31,7 @@ If those ports are occupied, set `HC_PORT_BASE=45171` in both terminals with `ex
 ## What ships
 
 - Two server-rendered sites with original illustrations, six records each, deterministic review rules and a fictional team directory.
+- Sign in by choosing a fixed staff profile. Review an exception, mark or undo it, export a CSV and sign out. Review marks live only in a short-lived browser cookie. No passwords or account creation.
 - Read-only record collections, OpenAPI descriptions, a small stateless MCP interface, build and release examples, a sample registry, fictional AWS inventories and simulated Kubernetes namespace and pod lists. No real clusters, financial accounts, clinical integrations or model calls.
 - An operator dashboard bound to loopback. Review a day of sampled minute counts, client hints associated with ARTEX and short bursts across categories. Watch the active page for up to 30 minutes or refresh manually. Each group can contain unrelated requests. No visitor identity or order of operations can be inferred.
 - A configuration generator that creates two private-by-default Wrangler configurations. Public DNS, domain registration and paid services remain separate operator decisions.
@@ -33,6 +42,7 @@ Open this folder in Codex, including the hidden `.agents/skills` directory. Invo
 
 | Skill | Example request |
 | --- | --- |
+| [honey-company-create](.agents/skills/honey-company-create/SKILL.md) | Use $honey-company-create to turn a clinic workflow into a local honey company with staff, records and an API. |
 | [honey-company-setup](.agents/skills/honey-company-setup/SKILL.md) | Use $honey-company-setup to run the offline examples and prepare a Cloudflare plan with no external changes. |
 | [honey-company-operations](.agents/skills/honey-company-operations/SKILL.md) | Use $honey-company-operations to compare the last hour, exclude QA and list plausible alternative explanations. |
 
