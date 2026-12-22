@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honey company · Signal desk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10151e;color:#edf2f9;font:15px/1.5 system-ui,sans-serif;--muted:#a1afc2;--border:#303949;--pale:#ffcb72}
+main{width:min(1200px,92%);margin:28px auto 68px}
+header,.bar,.line,.legend,.controls,.metrics{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--border);padding-bottom:20px;margin-bottom:26px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:640;font-size:17px}
+svg{width:30px;color:var(--pale)}h1,h2,p{margin:0}h1{font-size:34px;letter-spacing:-1.4px;font-weight:580}h2{font-size:17px;font-weight:550;letter-spacing:-.2px}
+small,.sub,.legend,th{font-size:13px;color:var(--muted);font-weight:420}
+button,select{font:inherit;background:#202939;border:1px solid #3d485a;color:inherit;border-radius:8px;padding:9px 13px;font-size:14px;cursor:pointer}
+button:hover,select:hover{border-color:var(--pale)}
+button.primary{background:var(--pale);color:#302716;font-weight:600;border-color:var(--pale)}
+.controls{justify-content:start;margin:18px 0 14px}
+#note{color:var(--pale);background:#2a261f;border:1px solid #594930;font-size:14px;padding:10px 15px;border-radius:8px}
+.metrics,.chartgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:18px 0;align-items:stretch}
+section{background:#181f2b;border-radius:12px;border:1px solid var(--border);padding:21px;min-width:0}
+.metrics section{padding:16px 20px}
+.metrics b{display:block;font-size:31px;font-weight:540;font-variant-numeric:tabular-nums;letter-spacing:-1px;margin-top:4px}
+.chartgrid{grid-template-columns:1.5fr 1fr}
+.legend{justify-content:start;margin-top:5px}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+#bars{display:flex;gap:2%;align-items:stretch;height:176px;border-bottom:1px solid #4b596a;margin:22px 0 10px;background:repeating-linear-gradient(0deg,transparent,transparent 43px,#2e3847 43px,#2e3847 44px)}
+.stack{display:flex;flex-flow:column-reverse;flex:1;align-self:stretch;position:relative;justify-content:start}.stack:hover{background:#283344}
+.stack b{font:13px system-ui;text-align:center;color:#e2ecfa;padding-bottom:3px}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font:12px ui-monospace,monospace}
+#rank{margin-top:14px}
+.line{font-size:13px;display:grid;grid-template-columns:118px 1fr 32px;line-height:1.8;gap:10px;margin:2px 0}
+.line>div{background:#283344;border-radius:3px}
+.line i{display:block;background:#92adec;border-radius:3px;height:8px}
+.line b{font-weight:500;text-align:right}
+.table{overflow:auto;max-height:460px;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:left}
+td,th{border-bottom:1px solid var(--border);padding:10px 10px 10px 0}
+th{background:#181f2b;position:sticky;top:0}
+td:last-child,th:last-child{text-align:right}
+tr:hover{background:#20293a}
+#scope{margin-top:14px}#scope p{margin-top:7px}
+#patterns{margin-bottom:18px}
+#patterns details{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
+#patterns summary{cursor:pointer;font-size:14px}
+#patterns summary b{float:right;color:var(--pale);font-weight:500}
+#patterns p{font-size:13px;color:var(--muted);margin-top:6px}
+#patterns p:last-child{color:#d7e2f9}
+@media(max-width:800px){.metrics{grid-template-columns:1fr 1fr}.chartgrid{grid-template-columns:1fr}section{padding:16px}.controls{gap:8px}.metrics section{padding:12px}#bars{gap:1%}}
+</style></head>
+<body><main>
+<header><div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 2 36 11V29L20 38 4 29V11Z M4 11 20 20 36 11M20 20V38 M12 7 28 16V33"/></svg>Honey company</div><small id="stamp"></small></header>
+<div class="bar"><h1>Signal desk</h1><div><button id="download">Export JSON</button> <button class="primary" id="reload">Refresh data</button></div></div>
+<div class="controls">
+<select id="mode" aria-label="Traffic source"><option value="observed">After setup</option><option value="setup">Setup and QA</option><option value="all">All traffic</option></select>
+<select id="company" aria-label="Company"><option value="all">Both companies</option><option value="finance">Juniper Ledger</option><option value="health">Meadowpath Health</option></select>
+<select id="range" aria-label="Time period"><option value="300">Last hour</option><option value="3600">Last 24 hours</option><option value="43200">Last 7 days</option></select>
+<select id="area" aria-label="Surface"><option value="all">All surfaces</option></select>
+</div>
+<div id="note" role="status"></div>
+<div class="metrics" id="metrics"></div>
+<div class="chartgrid"><section><h2>Requests over time</h2><div id="legend" class="legend"></div><div id="bars"></div><div class="axis" id="axis"></div></section>
+<section><h2>Requests by surface</h2><div id="rank"></div></section></div>
+<section id="patterns"><h2>Patterns to review</h2>
+<p>Matches share a company, a five-minute bucket and a client hint. Setup and later traffic stay separate. A match can include unrelated requests in any order.</p>
+<div id="matches"></div></section>
+<section><div class="bar"><h2>Observed actions</h2><small id="detail"></small></div>
+<div class="table"><table><thead><tr><th>Bucket · ET</th><th>Company</th><th>Surface</th><th>Action</th><th>Method</th><th>Client hint</th><th>HTTP</th><th>Count</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="bar" id="pager"><button id="previous">Previous</button><small id="page"></small><button id="next">Next</button></div></section>
+<div class="sub" id="scope"><p>Sampled five-minute counts. A tool call, client hint or matching path alone cannot establish automation or hostile intent. No visitor identifiers link these requests.</p>
+<p>Manifest reads count requests for an object referenced in a simulated build. Path probes count unmatched routes in selected categories. Rejected writes fall under blocked methods.</p><p id="boundary"></p></div>
+</main>
+<script>
+const data=/*COUNTS*/null;
+const $=id=>document.getElementById(id);
+const nf=n=>n.toLocaleString('en-US');
+const time=(seconds,short=false)=>new Date(seconds*1000).toLocaleString('en-US',{timeZone:'America/New_York',...(short?{}:{month:'short',day:'numeric'}),hour:'numeric',minute:'2-digit'});
+const sites={finance:['Juniper Ledger','#ffa878'],health:['Meadowpath Health','#69d7ba']};
+const surfaces={web:'Website',mcp:'MCP',discovery:'Discovery',api:'API',ci:'Build pipeline',artifact:'Manifest object',infra:'Infrastructure',probe:'Path probes',blocked:'Blocked methods',unknown:'Other 404s'};
+const total=rows=>rows.reduce((n,r)=>n+r.hits,0);
+for(const [key,label] of Object.entries(surfaces)) $('area').add(new Option(label,key));
+const frozen=location.protocol==='file:';
+$('stamp').textContent=(frozen?'Saved snapshot':data.remote?'D1 · Local view':'Offline · In memory')+'  /  '+time(data.at/1000)+' ET';
+$('reload').hidden=frozen;
+$('reload').onclick=()=>{sessionStorage.setItem('filters',JSON.stringify(controls.map(id=>$(id).value)));location.reload()};
+$('boundary').textContent='Setup covers all buckets before '+time(data.boundary)+' ET and requests marked by the QA client. '+(frozen?'This snapshot has no live connection.':data.remote?'Refresh reads both databases on demand and caches results for one minute.':'Refresh reads both local simulations. Restart to clear the preview.');
+const controls=['mode','company','range','area'];
+if(!data.rows.some(r=>!r.setup) && data.rows.some(r=>r.setup)) $('mode').value='setup';
+if(!frozen && sessionStorage.getItem('filters')){
+ const filters=JSON.parse(sessionStorage.getItem('filters'));
+ controls.forEach((id,i)=>$(id).value=filters[i]);
+ sessionStorage.removeItem('filters');
+}
+let subset=[],index=0;
+const pageSize=50;
+// Evaluate fixed predicates on the filtered rows, without creating a visitor key.
+function patterns(rows) {
+  const groups=new Map();
+  for(const row of rows){
+    const key=[row.site,row.bucket,row.client,row.setup].join('|');
+    if(!groups.has(key)) groups.set(key,{...row,events:new Set()});
+    groups.get(key).events.add(row.surface+'/'+row.action);
+  }
+  const rules=[
+    ['Tool discovery and use','MCP tool listing plus a successful list or review call.',
+      e=>e.has('mcp/tools')&&(e.has('mcp/list')||e.has('mcp/review'))],
+    ['Build and object reads','Both build and release metadata plus the sample object referenced by the release.',
+      e=>e.has('ci/build')&&e.has('ci/release')&&e.has('artifact/manifest-ref')],
+    ['Multiple path categories','At least two different categories of unmatched paths, such as admin and API paths.',
+      e=>[...e].filter(name=>name.startsWith('probe/')).length>=2],
+    ['Tool errors and blocked methods','A rejected or unknown MCP request and an attempt to use a blocked HTTP method.',
+      e=>(e.has('mcp/rejected')||e.has('mcp/unknown'))&&[...e].some(name=>name.startsWith('blocked/'))]
+  ];
+  const panel=$('matches');
+  panel.replaceChildren();
+  for(const [name,definition,matches] of rules){
+    const hits=[...groups.values()].filter(g=>matches(g.events));
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');
+    const count=document.createElement('b');
+    count.textContent=nf(hits.length)+' '+(hits.length===1?'group':'groups');
+    summary.append(count,name);
+    const info=document.createElement('p');
+    info.textContent=definition;
+    details.append(summary,info);
+    if(hits.length){
+      const recent=document.createElement('p');
+      recent.textContent=hits.slice(0,4).map(g=>sites[g.site][0]+' · '+time(g.bucket)+' · '+g.client+(g.setup?' (setup / QA)':'')).join('  /  ');
+      details.append(recent);
+    }
+    panel.append(details);
+  }
+}
+function paintTable(){
+  const rows=$('rows');
+  rows.replaceChildren();
+  const pages=Math.max(1,Math.ceil(subset.length/pageSize));
+  $('pager').style.display=pages>1?'flex':'none';
+  $('previous').disabled=!index;
+  $('next').disabled=index===pages-1;
+  $('page').textContent=(index+1)+' / '+pages;
+  for(const item of subset.slice(index*pageSize,(index+1)*pageSize)){
+    const tr=rows.insertRow();
+    for(const value of [time(item.bucket),sites[item.site][0],surfaces[item.surface],item.action,item.verb,item.client,item.status,nf(item.hits)]) tr.insertCell().textContent=value;
+    tr.cells[1].style.color=sites[item.site][1];
+  }
+}
+$('previous').onclick=()=>{index--;paintTable()};
+$('next').onclick=()=>{index++;paintTable()};
+function draw(){
+  const [mode,company,interval,area]=controls.map(id=>$(id).value);
+  const step=Number(interval), count=step===300?12:step===3600?24:14;
+  const start=(Math.floor(data.at/1000/300)-count*step/300+1)*300;
+  subset=data.rows.filter(r=>r.bucket>=start&&(mode==='all'||r.setup===(mode==='setup'))&&(company==='all'||company===r.site)&&(area==='all'||area===r.surface));
+  const setup=total(subset.filter(r=>r.setup));
+  $('note').textContent=(data.truncated?'Row limit reached. Showing partial results. ':'')+(mode==='setup'?'Setup and QA only. These checks include deliberate 404 and 405 responses.':mode==='all'?nf(setup)+' of these requests fall in setup or QA.':'Setup and tagged QA traffic excluded.')+(!subset.length?' No matching counts in this window.':'');
+  const num=surface=>total(subset.filter(row=>row.surface===surface));
+  const calls=total(subset.filter(row=>row.surface==='mcp'&&['list','review'].includes(row.action)));
+  $('metrics').innerHTML=[['Sampled requests',total(subset)],['MCP tool calls',calls],['Manifest reads',num('artifact')],['Path probes',num('probe')]].map(([label,n])=>'<section><small>'+label+'</small><b>'+nf(n)+'</b></section>').join('');
+  const keys=Object.keys(sites).filter(k=>company==='all'||k===company);
+  $('legend').innerHTML=keys.map(k=>'<span><i class="dot" style="background:'+sites[k][1]+'"></i>'+sites[k][0]+' · '+nf(total(subset.filter(r=>r.site===k)))+'</span>').join('');
+  const buckets=Array.from({length:count},()=>({finance:0,health:0}));
+  for(const row of subset) buckets[Math.floor((row.bucket-start)/step)][row.site]+=row.hits;
+  const sum=b=>b.finance+b.health;
+  const max=Math.max(1,...buckets.map(sum));
+  $('bars').innerHTML=buckets.map((b,i)=>'<div class="stack" title="'+time(start+i*step)+' ET · '+nf(sum(b))+'">'+keys.map(k=>'<i style="height:'+b[k]*85/max+'%;background:'+sites[k][1]+'"></i>').join('')+(sum(b)&&count<=14?'<b>'+nf(sum(b))+'</b>':'')+'</div>').join('');
+  $('axis').innerHTML=[time(start,step<43200),step===300?'5 min':step===3600?'1 hour':'12 hours',time(data.at/1000,step<43200)+' ET'].map(text=>'<span>'+text+'</span>').join('');
+  const rank=Object.keys(surfaces).map(k=>[surfaces[k],num(k)]).filter(pair=>pair[1]).sort((a,b)=>b[1]-a[1]);
+  $('rank').innerHTML=rank.map(([key,n])=>'<div class="line"><span>'+key+'</span><div><i style="width:'+n*100/rank[0][1]+'%"></i></div><b>'+nf(n)+'</b></div>').join('')||'<p class="sub">No matching counts</p>';
+  $('detail').textContent=nf(subset.length)+' aggregate rows';
+  $('patterns').hidden=area!=='all';
+  if(area==='all') patterns(subset);
+  index=0;paintTable();
+}
+controls.forEach(id=>$(id).onchange=draw);
+$('download').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({at:data.at,boundary:data.boundary,truncated:data.truncated,rows:subset},null,2)],{type:'application/json'}));
+ a.download='honey-company-counts.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+draw();
+</script></body></html>
