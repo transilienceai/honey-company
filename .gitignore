@@ -1,0 +1,15 @@
+/local/
+/.wrangler/
+/node_modules/
+/.env*
+/.dev.vars*
+*.log
+*.zip
+.DS_Store
+__pycache__/
+*.sqlite*
+/evidence/
+*.pem
+*.key
+
+/release/

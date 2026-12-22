@@ -1,0 +1,4 @@
+interface:
+  display_name: "Honey Company Setup"
+  short_description: "Prepare and verify isolated Cloudflare research sites"
+  default_prompt: "Use $honey-company-setup to preview both synthetic companies locally and plan an isolated deployment."
