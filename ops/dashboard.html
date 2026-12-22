@@ -219,7 +219,8 @@ function draw(){
   const bursts=new Set(scoped.filter(r=>r.burst).map(r=>[r.site,r.bucket,r.client].join('|')));
   const hints=client=>nf(total(scoped.filter(r=>r.client===client)));
   $('triage').classList.toggle('flag',bursts.size>0||scoped.some(r=>r.hint));
-  $('observations').innerHTML='<strong>'+hints('artex-enrich')+' artex-enrich</strong> requests &nbsp; · &nbsp; <strong>'+hints('norma')+' norma</strong> requests &nbsp; · &nbsp; <strong>'+nf(bursts.size)+'</strong> scan bursts across the selected traffic, time and surface.';
+  const legacy=scoped.some(r=>r.seconds===300);
+  $('observations').innerHTML='artex-enrich <strong>'+hints('artex-enrich')+'</strong> &nbsp; · &nbsp; norma <strong>'+hints('norma')+'</strong> &nbsp; · &nbsp; Scan bursts <strong>'+nf(bursts.size)+'</strong>'+(legacy?' &nbsp; · &nbsp; Earlier five-minute data predates detection.':'');
   const setup=total(subset.filter(r=>r.setup));
   $('note').textContent=(data.truncated?'Row limit reached. Showing partial results. ':'')+(mode==='setup'?'Setup and QA only. These checks include deliberate 404 and 405 responses.':mode==='all'?nf(setup)+' of these requests fall in setup or QA.':'Setup and tagged QA traffic excluded.')+(!subset.length?' No matching counts in this window.':'');
   const num=surface=>total(subset.filter(row=>row.surface===surface));
