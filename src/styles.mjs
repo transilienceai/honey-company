@@ -89,4 +89,15 @@ footer>div{gap:22px;font-size:14px;flex-wrap:wrap}
  footer{margin-top:38px}.eyebrow{font-size:11px}
 }
 @media(max-width:390px){header .btn span{display:none}.care .brand{font-size:19px}.ctas{gap:14px}.under{font-size:14px}.hero .btn{font-size:14px}nav{font-size:13px}}
+.showcase{margin-top:72px;display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:center;background:var(--tint);padding:clamp(22px,5vw,70px);border-radius:var(--rad)}
+.showcase h2,.more h2{margin:16px 0;line-height:1.12}.showcase p{color:var(--sub)}.showcase .example{background:#fff;margin:0;min-width:0}.example .flex{flex-wrap:wrap;gap:10px}.example h3{margin:0}
+.example .ref{font-size:12px;letter-spacing:1px;text-transform:uppercase;margin:7px 0 20px}.example .hint{font-size:15px;margin:20px 0 0;padding:14px;background:var(--bg);border-left:3px solid var(--pop)}
+.more{margin:65px 0;gap:20px;flex-wrap:wrap}.tier{display:flex;flex-direction:column}.tier h2{margin:8px 0}.tier .btn{margin-top:auto;align-self:flex-start}.tier p:last-of-type{padding-bottom:18px}.tier.accent{background:var(--tint)}
+nav{flex-wrap:wrap}.hero h1,.login h1{overflow-wrap:anywhere}
+@media(max-width:820px){.showcase{grid-template-columns:1fr;gap:30px;margin-top:40px}.more{margin:38px 0}.showcase .panel{padding:18px}.showcase dd{overflow-wrap:anywhere}}
+@media(max-width:520px){nav{font-size:12px;gap:6px}.showcase{padding:15px}.showcase .panel{padding:14px}.brand,.care .brand{white-space:normal;line-height:1.1;max-width:65%}.brand svg{flex-shrink:0}.ctas{flex-wrap:wrap}}
+.identity{display:flex;flex-direction:column;align-items:start}.demo-label{margin:-2px 0 0 38px;font-size:11px;color:var(--sub);letter-spacing:.25px}
+footer{flex-wrap:wrap;gap:22px}.fineprint{width:100%;font-size:13px;color:var(--sub);margin:0}
+@media(max-width:780px){.demo-label{margin-left:33px}}
+@media(max-width:520px){.identity{max-width:65%}.identity .brand{max-width:100%}.demo-label{margin:3px 0 0 33px}}
 `;
