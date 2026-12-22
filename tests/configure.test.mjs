@@ -4,7 +4,12 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {configurations,writeConfigs} from '../ops/configure.mjs';
+import {configurations,writeConfigs,previewBase} from '../ops/configure.mjs';
+
+test('loopback preview reserves room for three valid ports',()=>{
+  assert.equal(previewBase('45171'),45171);
+  for(const value of ['0','1023','65534','42100.1','other']) assert.throws(()=>previewBase(value));
+});
 
 const settings={HC_PREFIX:'demo-workspace',HC_ACCOUNT:'a'.repeat(32),
   HC_FINANCE_DB:randomUUID(),HC_HEALTH_DB:randomUUID()};
@@ -13,7 +18,10 @@ test('generated Workers start private and have separate storage and rate limits'
   const [finance,health]=configurations(settings);
   assert.notEqual(finance.name,health.name);
   assert.notEqual(finance.ratelimits[0].namespace_id,health.ratelimits[0].namespace_id);
+  assert.equal(new Set([...finance.ratelimits,...health.ratelimits].map(r=>r.namespace_id)).size,4);
   for(const cfg of [finance,health]){
+    assert.deepEqual(cfg.ratelimits.map(r=>[r.name,r.simple.limit,r.simple.period]),[['SAMPLE',20,60],['HINTS',5,60]]);
+    assert.match(cfg.triggers.crons[0],/^(10|20) \* \* \* \*$/);
     assert.equal(cfg.account_id,settings.HC_ACCOUNT);
     assert.equal(cfg.d1_databases[0].database_id,settings['HC_'+cfg.vars.SITE.toUpperCase()+'_DB']);
     assert.equal(cfg.workers_dev,false);

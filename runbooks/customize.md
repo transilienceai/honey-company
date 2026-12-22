@@ -23,6 +23,7 @@ Start with [the fixture module](../src/companies.mjs). Keep the two profile keys
 | `/mcp` | Bounded JSON requests for initialization, tool listing, fixed read-only calls and basic lifecycle messages |
 | `/infra/services.json`, `/healthz` | Example directory and Worker response |
 | `/ci/builds/latest` | Links to a release and a synthetic object index |
-| `/k8s/version`, `/registry/catalog` | Static illustrative JSON only. They do not implement Kubernetes or a container registry. |
+| `/k8s/`, `/k8s/version`, `/registry/catalog` | Fixed namespace, pod, version and image examples. No cluster or registry is connected. |
+| `/infra/aws/accounts.json` | Two fictional labels link to read-only role and storage examples. Keep labels nonnumeric and storage references local. No AWS API, credentials, real account or billable AWS service is involved. |
 
 To add a new read-only sample, use a fixed path in [the router](../src/worker.mjs), return synthetic data, add a stable action label and link it in the appropriate directory. Avoid adding a surface unless you update the dashboard label map and tests. Never log unknown paths or input as labels. The next engineer should be able to enumerate every stored value class from source.

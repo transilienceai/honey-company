@@ -1,4 +1,4 @@
--- One row per combination in a five-minute UTC bucket. No unbounded input fields.
+-- Fixed categories. The m1/ client prefix marks one-minute UTC buckets with a 24h lifetime.
 CREATE TABLE IF NOT EXISTS counts (
   bucket INTEGER NOT NULL,
   surface TEXT NOT NULL,

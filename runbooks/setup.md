@@ -65,9 +65,13 @@ Keep the generated defaults for a private deployment with no public HTTP entry p
 ]
 ```
 
-Cloudflare [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) provision DNS and TLS for the specified host. Certificate transparency can disclose it. Each additional hostname bound to the same Worker serves the same routes. The starter uses path-based examples, with no DNS server, mail server, real cluster or private origin.
+Cloudflare [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) provision DNS and TLS for the specified host. Certificate transparency can disclose it. By default each additional hostname serves the same routes. For a website with separate read-only services, add `PUBLIC_DOMAIN` to the existing `vars` object beside `SITE`. Use the lowercase website hostname alone, such as `finance.example.org`. Add the exact owned `api.finance.example.org` and `k8s.finance.example.org` names as additional custom domains in the same routes array. Never use a wildcard. Check DNS and HTTPS on every name. The API root must identify the correct collection, the Kubernetes root must list only sample paths, and both must return 404 for `/workspace`. Exclude the optional binding when using paths alone.
 
 A domain purchase is optional. If buying, confirm the spelling, actual legal registrant, valid email and phone, one-year total, taxes and renewal choice. Never use fictional contact information. Complete the registrar's email verification. See [Cloudflare registration](https://developers.cloudflare.com/registrar/get-started/register-domain/). The kit never checks out or registers domains.
+
+### Upgrading an existing installation
+
+Keep the existing database IDs, cutoff and hostnames. Preserve the original SAMPLE namespace and lower its per-minute limit to 20. Add a separate HINTS binding with a unique namespace per company, limit 5 and period 60. Until that binding is available, hints share the general sampler. Change cleanup from daily to hourly using the minute assigned to each site. Check the generated configuration in [configure.mjs](../ops/configure.mjs). No table reset is necessary. Update the console with the Worker. Older counters retain their original lifetime.
 
 ## 5. Release one site at a time
 

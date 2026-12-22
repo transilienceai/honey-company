@@ -16,13 +16,15 @@ node --test tests/*.test.mjs
 node ops/console.mjs
 ```
 
-Open [finance](http://127.0.0.1:44171/), [health](http://127.0.0.1:44172/) and the [dashboard](http://127.0.0.1:44173/). In a second terminal in the same folder run `node ops/check.mjs`. Refresh the dashboard, choose **Setup and QA**, and look for 12 new tagged requests per company. The check uses loopback only. Stop the preview with Ctrl+C to discard the in-memory counts.
+Open [finance](http://127.0.0.1:44171/), [health](http://127.0.0.1:44172/) and the [dashboard](http://127.0.0.1:44173/). In a second terminal in the same folder run `node ops/check.mjs`. Refresh the dashboard, choose **Setup and QA**, and look for 16 new tagged requests per company. The check uses loopback only. Stop the preview with Ctrl+C to discard the in-memory counts.
+
+If those ports are occupied, set `HC_PORT_BASE=45171` in both terminals with `export HC_PORT_BASE=45171`. Use the three consecutive addresses printed by the preview.
 
 ## What ships
 
 - Two server-rendered sites with original illustrations, six records each, deterministic review rules and a fictional team directory.
-- Read-only record collections, OpenAPI descriptions, a small stateless MCP interface, build and release examples, a sample registry and simulated Kubernetes version metadata. No real clusters, financial accounts, clinical integrations or model calls.
-- An operator dashboard bound to loopback. Filter and export counts and inspect possible patterns. Each group can contain unrelated requests. No visitor identity or order of operations can be inferred.
+- Read-only record collections, OpenAPI descriptions, a small stateless MCP interface, build and release examples, a sample registry, fictional AWS inventories and simulated Kubernetes namespace and pod lists. No real clusters, financial accounts, clinical integrations or model calls.
+- An operator dashboard bound to loopback. Review a day of sampled minute counts, client hints associated with ARTEX and short bursts across categories. Watch the active page for up to 30 minutes or refresh manually. Each group can contain unrelated requests. No visitor identity or order of operations can be inferred.
 - A configuration generator that creates two private-by-default Wrangler configurations. Public DNS, domain registration and paid services remain separate operator decisions.
 
 ## Use the skills

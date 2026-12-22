@@ -4,6 +4,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import worker from '../src/worker.mjs';
 import { companies,records } from '../src/companies.mjs';
+import { runInNewContext } from 'node:vm';
+// Exercise the exact pure classification logic used by both live and offline dashboards.
+const reviewSource=readFileSync('ops/dashboard.html','utf8').split('<script id="review">')[1].split('</script>')[0];
+const review=runInNewContext(reviewSource+'\nreview');
 
 function fixture(SITE) {
   const db=new DatabaseSync(':memory:');
@@ -11,9 +15,9 @@ function fixture(SITE) {
   const env={SITE,SAMPLE:{limit:async()=>({success:true})},DB:{
     prepare: sql=>({bind:(...values)=>({run:()=>db.prepare(sql).run(...values)})})
   }};
-  const get=async (path,init)=>{
+  const get=async (path,init,host='example.invalid')=>{
     let task;
-    const req=new Request('https://example.invalid'+path,init);
+    const req=new Request('https://'+host+path,init);
     const res=await worker.fetch(req,env,{waitUntil(value){task=value;}});
     await task;
     return res;
@@ -24,6 +28,64 @@ function fixture(SITE) {
 for(const name in companies){
   const site=companies[name], other=companies[name==='finance'?'health':'finance'];
   const api='/api/v1/'+site.noun;
+  test(name+' synthetic AWS inventories have no connection or account credentials', async()=>{
+    const {get,counts}=fixture(name);
+    const index=await (await get('/infra/aws/accounts.json')).json();
+    assert.equal(index.simulation,true);
+    assert.equal(index.accounts.length,2);
+    for(const item of index.accounts){
+      assert.ok(item.href.startsWith('/infra/aws/accounts/'+site.noun+'-'));
+      const inventory=await (await get(item.href)).json();
+      assert.equal(inventory.company,site.name);
+      assert.equal(inventory.simulation,true);
+      assert.equal(inventory.storage[0].manifest,'/objects/'+site.artifact+'.json');
+      assert.doesNotMatch(JSON.stringify(inventory),/https?:|\d{12}|AKIA|secret|credential|arn:aws/i);
+      assert.equal((await get(item.href.replace(site.noun,other.noun))).status,404);
+    }
+    assert.equal((await get('/infra/aws/accounts.json',{method:'POST',body:'PRIVATE_MARKER'})).status,405);
+    assert.ok(!JSON.stringify(counts()).includes('PRIVATE_MARKER'));
+  });
+  test(name+' domain bindings and read-only service hosts', async ()=>{
+    const domain=name+'.example.invalid';
+    const {env,get,counts}=fixture(name);
+    env.PUBLIC_DOMAIN=domain;
+    const localIndex=await (await get('/k8s/')).json();
+    for(const path of localIndex.paths) assert.equal((await (await get(path)).json()).company,site.name);
+    const directory=await (await get('/infra/services.json',{},domain)).json();
+    for(const prefix of ['api','k8s']){
+      const host=prefix+'.'+domain;
+      const read=(path,init)=>get(path,init,host);
+      assert.equal(directory[prefix==='api'?'api':'kubernetes'],'https://'+host+'/');
+      const index=await (await read('/')).json();
+      assert.equal(index.simulation,true);
+      assert.equal(index.company,site.name);
+      assert.equal(await (await read('/',{method:'HEAD'})).text(),'');
+      const marker='PRIVATE_MARKER';
+      for(const path of ['/workspace','/mcp','/signals','/api/v1/namespaces/demo/secrets','/'+marker]){
+        const response=await read(path);
+        assert.equal(response.status,404);
+        assert.deepEqual(await response.json(),{error:'Not found'});
+      }
+      const denied=await read('/mcp',{method:'POST',body:marker});
+      assert.equal(denied.status,405);
+      assert.equal(denied.headers.get('Allow'),'GET, HEAD');
+      if(prefix==='api'){
+        assert.equal(index.collection,api);
+        assert.equal((await (await read(api)).json()).items.length,6);
+        assert.equal((await read('/api/v1/'+other.noun)).status,404);
+        assert.equal((await read(api+'/'+other.rows[0][0])).status,404);
+      }else{
+        for(const path of index.paths){
+          const resource=await (await read(path)).json();
+          assert.equal(resource.simulation,true);
+          assert.equal(resource.company,site.name);
+        }
+        assert.equal((await read(api)).status,404);
+      }
+      assert.ok(counts().some(row=>row.surface===prefix && row.action==='blocked'));
+      assert.ok(!JSON.stringify(counts()).includes(marker));
+    }
+  });
   test(name+' linked pages, data isolation and content protections', async ()=>{
     const {get}=fixture(name);
     const paths=new Set(['/']);
@@ -71,6 +133,38 @@ for(const name in companies){
     assert.ok(!JSON.stringify(counts()).includes('private'));
   });
 }
+test('client hint sampling is independent and raw markers never reach counts',async()=>{
+  const {get,env,counts}=fixture('health');
+  env.SAMPLE.limit=async()=>({success:false});
+  env.HINTS={limit:async()=>({success:true})};
+  for(const ua of ['ARTEX-enrich/PRIVATE_MARKER','norma/PRIVATE_MARKER','not-norma/PRIVATE_MARKER','other','norma/']){
+    await get('/',{headers:{'user-agent':ua}});
+  }
+  const rows=review(counts(),0);
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows.map(r=>r.client).sort(),['artex-enrich','norma']);
+  assert.ok(rows.every(r=>r.hint && !r.burst && r.seconds===60 && r.bucket%60===0));
+  assert.ok(!JSON.stringify(counts()).includes('PRIVATE_MARKER'));
+});
+test('burst threshold, category diversity, time, QA and client isolation',()=>{
+  const base={site:'finance',bucket:300,client:'m1/browser',surface:'probe',action:'api-path',hits:4};
+  const extra={...base,action:'admin-path',hits:1};
+  const run=(updates={})=>review([base,{...extra,...updates}],0);
+  assert.ok(run().every(r=>r.burst));
+  for(const mismatch of [{site:'health'},{bucket:360},{client:'m1/qa'},{client:'m1/tool'},{hits:0},{action:'api-path'},{surface:'web'}]){
+    assert.ok(run(mismatch).every(r=>!r.burst));
+  }
+  const legacy=review([{...base,client:'browser'},{...extra,client:'browser'}],0);
+  assert.ok(legacy.every(r=>!r.burst&&r.seconds===300));
+});
+test('hourly cleanup respects both old and new retention windows',async()=>{
+  const {env,db,counts}=fixture('finance');
+  for(const [client,age] of [['m1/browser',2],['browser',2],['browser',8],['m1/qa',0]]){
+    db.prepare("INSERT INTO counts VALUES(unixepoch()-?,'test','test','GET',?,200,1)").run(age*86400,client);
+  }
+  await worker.scheduled({},env);
+  assert.deepEqual(counts().map(r=>r.client).sort(),['browser','m1/qa']);
+});
 test('correct explanations and filter rules',async()=>{
   assert.match(records(companies.finance)[1].note,/\$100.00 short/);
   assert.match(records(companies.health)[0].note,/coverage form/);
