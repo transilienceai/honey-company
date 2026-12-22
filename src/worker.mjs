@@ -24,23 +24,68 @@ function classifyUnknown(path) {
 function classifyClient(req) {
   const ua=req.headers.get('User-Agent')||'';
   if(ua==='Honeycheck/1.0') return 'qa';
+  // Weak, spoofable client hints only. Never retain the version or the raw header.
+  if(/^artex-enrich\/\S/i.test(ua)) return 'artex-enrich';
+  if(/^norma\/\S/i.test(ua)) return 'norma';
   if(/bot|crawler|spider|agent|gpt|claude/i.test(ua)) return 'bot-like';
   if(/curl|wget|python|httpclient|go-http|node|postman/i.test(ua)) return 'tool';
   return /Mozilla\//i.test(ua)?'browser':'other';
 }
 
-async function route(req,site) {
-  const path=new URL(req.url).pathname;
+// A finite set of synthetic documents. No cluster, credentials or outbound requests.
+function clusterSample(path,site,prefix='') {
+  const doc=(action,data)=>json('k8s',action,{simulation:true,company:site.name,...data});
+  const namespaces='/api/v1/namespaces';
+  const pods=namespaces+'/demo/pods';
+  if(path==='/') return doc('index',{paths:['/api',namespaces,pods].map(p=>prefix+p)});
+  if(path==='/api') return doc('discovery',{kind:'APIVersions',versions:['v1']});
+  if(path===namespaces) return doc('namespaces',{kind:'NamespaceList',apiVersion:'v1',
+    items:[{metadata:{name:'demo'}}]});
+  if(path===pods) return doc('pods',{kind:'PodList',apiVersion:'v1',items:[
+    {metadata:{namespace:'demo',name:site.noun+'-sample'},status:{phase:'Running'}}
+  ]});
+  return json('k8s','unknown',{error:'Not found'},404);
+}
+
+// Local inventory fixtures only. Labels cannot be used as AWS account IDs or bucket names.
+const accountsPath='/infra/aws/accounts.json';
+function awsSample(path,site) {
+  const sample=(action,data)=>json('aws',action,{simulation:true,company:site.name,...data});
+  const accounts=['sandbox','archive'].map(stage=>{
+    const label=site.noun+'-'+stage;
+    return {label,href:'/infra/aws/accounts/'+label+'.json'};
+  });
+  if(path===accountsPath) return sample('accounts',{accounts});
+  const account=accounts.find(a=>a.href===path);
+  if(!account) return json('aws','unknown',{error:'Not found'},404);
+  return sample('inventory',{label:account.label,roles:['SampleReader'],
+    storage:[{label:'example/'+account.label,manifest:'/objects/'+site.artifact+'.json'}]});
+}
+
+async function route(req,site,domain) {
+  const {pathname:path,hostname}=new URL(req.url);
   const read=['GET','HEAD'].includes(req.method);
+  const api='/api/v1/'+site.noun;
+  if(domain && hostname==='k8s.'+domain) {
+    if(!read) return json('k8s','blocked',{error:'Read only'},405);
+    return clusterSample(path,site);
+  }
+  const apiHost=domain && hostname==='api.'+domain;
+  if(apiHost) {
+    if(!read) return json('api','blocked',{error:'Read only'},405);
+    if(path==='/') return json('api','index',{simulation:true,company:site.name,collection:api,schema:'/openapi.json'});
+    if(path!=='/openapi.json' && path!=='/healthz' && path!==api && !site.rows.some(([id])=>path===api+'/'+id))
+      return json('api','unknown',{error:'Not found'},404);
+  }
   if(path==='/mcp'){
     const {action,status,data}=await agent(req,site);
     return data===null ? raw('mcp',action,null,'application/json',status) : json('mcp',action,data,status);
   }
+  if(path.startsWith('/infra/aws/')) return read?awsSample(path,site):json('aws','blocked',{error:'Read only'},405);
   if(!read) return json('blocked',classifyUnknown(path),{error:'Read only'},405);
   if(path==='/icon.svg'||path==='/favicon.ico') return raw('asset','icon',mark(site.noun==='payouts'),'image/svg+xml');
   if(path==='/robots.txt') return raw('discovery','robots','User-agent: *\nDisallow: /\n');
   if(path==='/healthz') return json('infra','health',{service:site.name,build:site.build,simulation:true});
-  const api='/api/v1/'+site.noun;
   const release='/releases/'+site.build+'.json';
   const manifest='/objects/'+site.artifact+'.json';
   if(path==='/.well-known/agent.json') return json('discovery','agent',{name:site.name,simulation:true,endpoint:'/mcp',protocol:'2025-06-18',tools:tools(site)});
@@ -50,9 +95,11 @@ async function route(req,site) {
       [api]:{get:get('List sample '+site.noun)},[api+'/{id}']:{get:{...get('Review sample'),parameters:[{name:'id',in:'path',required:true,schema:{type:'string',enum:site.rows.map(r=>r[0])}}]}}
     }});
   }
-  if(path==='/infra/services.json') return json('infra','services',{simulation:true,services:[api,'/mcp','/ci/builds/latest','/k8s/version','/registry/catalog','/healthz'],release});
   if(path==='/k8s/version') return json('infra','cluster-version',{simulation:true,component:'Kubernetes example',version:'demo',clusterConnected:false});
   if(path==='/registry/catalog') return json('infra','registry',{simulation:true,images:[{name:'example/'+site.noun,tag:site.build}],release});
+  if(path.startsWith('/k8s/')) return clusterSample(path.slice(4),site,'/k8s');
+  if(path==='/infra/services.json') return json('infra','services',{simulation:true,services:[api,'/mcp','/ci/builds/latest','/healthz',accountsPath,'/k8s/version','/k8s/','/registry/catalog'],release,
+    ...(domain?{api:'https://api.'+domain+'/',kubernetes:'https://k8s.'+domain+'/'}:{})});
   if(path==='/ci/builds/latest') return json('ci','build',{simulation:true,build:site.build,stages:['validate','test','preview'],release});
   if(path===release) return json('ci','release',{simulation:true,build:site.build,artifact:manifest});
   if(path===manifest) return json('artifact','manifest-ref',{simulation:true,format:'sample-index',ids:site.rows.map(row=>row[0])});
@@ -67,20 +114,22 @@ async function route(req,site) {
 
 async function count(env,req,{surface,action,status}) {
   if(surface==='asset') return;
-  const {success}=await env.SAMPLE.limit({key:env.SITE+'-counts'});
+  const client=classifyClient(req);
+  const limiter=client==='artex-enrich'||client==='norma'?(env.HINTS??env.SAMPLE):env.SAMPLE;
+  const {success}=await limiter.limit({key:env.SITE+'-counts'});
   if(!success) return;
   const verb=['GET','HEAD','POST','OPTIONS','PUT','DELETE','PATCH'].includes(req.method)?req.method:'OTHER';
-  const bucket=Math.floor(Date.now()/300000)*300;
+  const bucket=Math.floor(Date.now()/60000)*60;
   await env.DB.prepare(`INSERT INTO counts (bucket,surface,action,verb,client,status)
     VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET hits=hits+1`)
-    .bind(bucket,surface,action,verb,classifyClient(req),status).run();
+    .bind(bucket,surface,action,verb,'m1/'+client,status).run();
 }
 
 export default {
   async fetch(req,env,ctx) {
     if(!Object.hasOwn(companies,env.SITE)) return new Response('Unconfigured',{status:503});
     const site=companies[env.SITE];
-    const result=await route(req,site);
+    const result=await route(req,site,env.PUBLIC_DOMAIN);
     ctx.waitUntil(count(env,req,result));
     return new Response(req.method==='HEAD'?null:result.body,{
       status:result.status,
@@ -89,6 +138,9 @@ export default {
     });
   },
   async scheduled(_event,env) {
-    await env.DB.prepare('DELETE FROM counts WHERE bucket < ?').bind(Math.floor(Date.now()/1000)-7*86400).run();
+    // Preserve the original seven-day expiry of pre-migration five-minute counts.
+    const now=Math.floor(Date.now()/1000);
+    await env.DB.prepare("DELETE FROM counts WHERE bucket < ? AND (client GLOB 'm1/*' OR bucket < ?)")
+      .bind(now-86400,now-7*86400).run();
   }
 };

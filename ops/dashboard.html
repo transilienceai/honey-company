@@ -15,6 +15,11 @@ button:hover,select:hover{border-color:var(--pale)}
 button.primary{background:var(--pale);color:#302716;font-weight:600;border-color:var(--pale)}
 .controls{justify-content:start;margin:18px 0 14px}
 #note{color:var(--pale);background:#2a261f;border:1px solid #594930;font-size:14px;padding:10px 15px;border-radius:8px}
+#watch[aria-pressed="true"],.signal{color:var(--pale)}
+#triage{margin-top:15px;border-left:3px solid #67d3bb;padding:15px 19px}
+#triage.flag{border-color:var(--pale)}
+#triage p{margin-top:6px;color:var(--muted);font-size:13px}
+#triage strong{color:#edf2f9;font-weight:600}
 .metrics,.chartgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:18px 0;align-items:stretch}
 section{background:#181f2b;border-radius:12px;border:1px solid var(--border);padding:21px;min-width:0}
 .metrics section{padding:16px 20px}
@@ -47,33 +52,69 @@ tr:hover{background:#20293a}
 </style></head>
 <body><main>
 <header><div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 2 36 11V29L20 38 4 29V11Z M4 11 20 20 36 11M20 20V38 M12 7 28 16V33"/></svg>Honey company</div><small id="stamp"></small></header>
-<div class="bar"><h1>Signal desk</h1><div><button id="download">Export JSON</button> <button class="primary" id="reload">Refresh data</button></div></div>
+<div class="bar"><h1>Signal desk</h1><div><button id="watch" aria-pressed="false">Watch 30 min</button> <button id="download">Export JSON</button> <button class="primary" id="reload">Refresh data</button></div></div>
 <div class="controls">
 <select id="mode" aria-label="Traffic source"><option value="observed">After setup</option><option value="setup">Setup and QA</option><option value="all">All traffic</option></select>
 <select id="company" aria-label="Company"><option value="all">Both companies</option><option value="finance">Juniper Ledger</option><option value="health">Meadowpath Health</option></select>
-<select id="range" aria-label="Time period"><option value="300">Last hour</option><option value="3600">Last 24 hours</option><option value="43200">Last 7 days</option></select>
+<select id="range" aria-label="Time period"><option value="60">Last 15 minutes</option><option value="300">Last hour</option><option value="3600" selected>Last 24 hours</option></select>
 <select id="area" aria-label="Surface"><option value="all">All surfaces</option></select>
+<select id="signal" aria-label="Signal"><option value="all">All signals</option><option value="hint">ARTEX client hints</option><option value="burst">Scan bursts</option></select>
 </div>
 <div id="note" role="status"></div>
+<section id="triage" aria-live="polite"><div class="bar"><h2>ARTEX watch</h2><small id="watchState"></small></div>
+<p id="observations"></p>
+<p>Client names can be spoofed. A burst means at least five sampled probes in two or more categories in one minute per company and client class. Multiple visitors can overlap. Neither signal proves attribution.</p></section>
 <div class="metrics" id="metrics"></div>
 <div class="chartgrid"><section><h2>Requests over time</h2><div id="legend" class="legend"></div><div id="bars"></div><div class="axis" id="axis"></div></section>
 <section><h2>Requests by surface</h2><div id="rank"></div></section></div>
 <section id="patterns"><h2>Patterns to review</h2>
-<p>Matches share a company, a five-minute bucket and a client hint. Setup and later traffic stay separate. A match can include unrelated requests in any order.</p>
+<p>Matches share a company, a time bucket and a client hint. Earlier five-minute counts stay separate from minute counts. Setup and later traffic stay separate.</p>
 <div id="matches"></div></section>
 <section><div class="bar"><h2>Observed actions</h2><small id="detail"></small></div>
 <div class="table"><table><thead><tr><th>Bucket · ET</th><th>Company</th><th>Surface</th><th>Action</th><th>Method</th><th>Client hint</th><th>HTTP</th><th>Count</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="bar" id="pager"><button id="previous">Previous</button><small id="page"></small><button id="next">Next</button></div></section>
-<div class="sub" id="scope"><p>Sampled five-minute counts. A tool call, client hint or matching path alone cannot establish automation or hostile intent. No visitor identifiers link these requests.</p>
-<p>Manifest reads count requests for an object referenced in a simulated build. Path probes count unmatched routes in selected categories. Rejected writes fall under blocked methods.</p><p id="boundary"></p></div>
+<div class="sub" id="scope"><p>Sampled counts only. No visitor identifiers link these requests. New counts expire after 24 hours at the next hourly cleanup. Exports are separate local files.</p>
+<p>Path probes cover selected unmatched paths. Rejected requests to the API, AWS and Kubernetes samples are listed under their respective surfaces.</p><p id="boundary"></p></div>
 </main>
+<script id="review">
+// Decorate only the local readback. D1 contains no visitor key or correlation ID.
+function review(rows,boundary){
+  const groups=new Map();
+  const result=rows.map(item=>{
+    const minute=item.client.startsWith('m1/');
+    const client=minute?item.client.slice(3):item.client;
+    const setup=client==='qa'||item.bucket<boundary;
+    const hint=client==='artex-enrich'||client==='norma';
+    const row={...item,client,setup,hint,seconds:minute?60:300};
+    if(!minute) return row;
+    const key=[item.site,item.bucket,client,setup].join('|');
+    const probe=item.surface==='probe'||item.surface==='blocked';
+    const rejected=['aws','api','k8s','mcp'].includes(item.surface)&&item.status>=400;
+    if(probe||rejected){
+      if(!groups.has(key)) groups.set(key,{rows:[],categories:new Set(),hits:0});
+      const group=groups.get(key);
+      group.rows.push(row);
+      group.categories.add(probe?item.action:item.surface);
+      group.hits+=item.hits;
+    }
+    return row;
+  });
+  for(const group of groups.values()){
+    if(group.hits>=5 && group.categories.size>=2){
+      for(const row of group.rows) row.burst=true;
+    }
+  }
+  return result;
+}
+</script>
 <script>
 const data=/*COUNTS*/null;
+data.rows=review(data.rows.filter(row=>row.bucket>=data.at/1000-86400),data.boundary);
 const $=id=>document.getElementById(id);
 const nf=n=>n.toLocaleString('en-US');
 const time=(seconds,short=false)=>new Date(seconds*1000).toLocaleString('en-US',{timeZone:'America/New_York',...(short?{}:{month:'short',day:'numeric'}),hour:'numeric',minute:'2-digit'});
 const sites={finance:['Juniper Ledger','#ffa878'],health:['Meadowpath Health','#69d7ba']};
-const surfaces={web:'Website',mcp:'MCP',discovery:'Discovery',api:'API',ci:'Build pipeline',artifact:'Manifest object',infra:'Infrastructure',probe:'Path probes',blocked:'Blocked methods',unknown:'Other 404s'};
+const surfaces={web:'Website',mcp:'MCP',discovery:'Discovery',api:'API',aws:'AWS sample',k8s:'Kubernetes sample',ci:'Build pipeline',artifact:'Manifest object',infra:'Infrastructure',probe:'Path probes',blocked:'Blocked methods',unknown:'Other 404s'};
 const total=rows=>rows.reduce((n,r)=>n+r.hits,0);
 for(const [key,label] of Object.entries(surfaces)) $('area').add(new Option(label,key));
 const frozen=location.protocol==='file:';
@@ -81,11 +122,31 @@ $('stamp').textContent=(frozen?'Saved snapshot':data.remote?'D1 · Local view':'
 $('reload').hidden=frozen;
 $('reload').onclick=()=>{sessionStorage.setItem('filters',JSON.stringify(controls.map(id=>$(id).value)));location.reload()};
 $('boundary').textContent='Setup covers all buckets before '+time(data.boundary)+' ET and requests marked by the QA client. '+(frozen?'This snapshot has no live connection.':data.remote?'Refresh reads both databases on demand and caches results for one minute.':'Refresh reads both local simulations. Restart to clear the preview.');
-const controls=['mode','company','range','area'];
-if(!data.rows.some(r=>!r.setup) && data.rows.some(r=>r.setup)) $('mode').value='setup';
+const controls=['mode','company','range','area','signal'];
+let watchTimer;
+function watch(){
+  clearTimeout(watchTimer);
+  const left=Number(sessionStorage.getItem('watchUntil'))-Date.now();
+  $('watch').setAttribute('aria-pressed',String(left>0));
+  $('watch').textContent=left>0?'Stop watch':'Watch 30 min';
+  $('watchState').textContent=left>0?'Refreshing every minute · '+Math.ceil(left/60000)+' min left':'Manual refresh · 24 h of counts';
+  if(left>0) watchTimer=setTimeout(()=>{
+    if(document.hidden||Date.now()>=Number(sessionStorage.getItem('watchUntil'))) watch();
+    else $('reload').click();
+  },Math.min(61000,left));
+}
+$('watch').hidden=frozen;
+if(!frozen){
+  $('watch').onclick=()=>{
+    if(Number(sessionStorage.getItem('watchUntil'))>Date.now()) sessionStorage.removeItem('watchUntil');
+    else sessionStorage.setItem('watchUntil',String(Date.now()+1800000));
+    watch();
+  };
+  watch();
+}else $('watchState').textContent='Saved snapshot';
 if(!frozen && sessionStorage.getItem('filters')){
  const filters=JSON.parse(sessionStorage.getItem('filters'));
- controls.forEach((id,i)=>$(id).value=filters[i]);
+ controls.forEach((id,i)=>{if([...$(id).options].some(o=>o.value===filters[i])) $(id).value=filters[i]});
  sessionStorage.removeItem('filters');
 }
 let subset=[],index=0;
@@ -94,11 +155,15 @@ const pageSize=50;
 function patterns(rows) {
   const groups=new Map();
   for(const row of rows){
-    const key=[row.site,row.bucket,row.client,row.setup].join('|');
+    const key=[row.site,row.bucket,row.seconds,row.client,row.setup].join('|');
     if(!groups.has(key)) groups.set(key,{...row,events:new Set()});
     groups.get(key).events.add(row.surface+'/'+row.action);
   }
   const rules=[
+    ['AWS sample exploration','A fictional account list and a corresponding inventory appeared in this group.',
+      e=>e.has('aws/accounts')&&e.has('aws/inventory')],
+    ['Kubernetes sample reads','Both the demo namespace list and its pod list appeared in this group.',
+      e=>e.has('k8s/namespaces')&&e.has('k8s/pods')],
     ['Tool discovery and use','MCP tool listing plus a successful list or review call.',
       e=>e.has('mcp/tools')&&(e.has('mcp/list')||e.has('mcp/review'))],
     ['Build and object reads','Both build and release metadata plus the sample object referenced by the release.',
@@ -106,7 +171,7 @@ function patterns(rows) {
     ['Multiple path categories','At least two different categories of unmatched paths, such as admin and API paths.',
       e=>[...e].filter(name=>name.startsWith('probe/')).length>=2],
     ['Tool errors and blocked methods','A rejected or unknown MCP request and an attempt to use a blocked HTTP method.',
-      e=>(e.has('mcp/rejected')||e.has('mcp/unknown'))&&[...e].some(name=>name.startsWith('blocked/'))]
+      e=>(e.has('mcp/rejected')||e.has('mcp/unknown'))&&[...e].some(name=>name.startsWith('blocked/')||name.endsWith('/blocked'))]
   ];
   const panel=$('matches');
   panel.replaceChildren();
@@ -140,15 +205,22 @@ function paintTable(){
     const tr=rows.insertRow();
     for(const value of [time(item.bucket),sites[item.site][0],surfaces[item.surface],item.action,item.verb,item.client,item.status,nf(item.hits)]) tr.insertCell().textContent=value;
     tr.cells[1].style.color=sites[item.site][1];
+    if(item.hint||item.burst) tr.className='signal';
   }
 }
 $('previous').onclick=()=>{index--;paintTable()};
 $('next').onclick=()=>{index++;paintTable()};
 function draw(){
-  const [mode,company,interval,area]=controls.map(id=>$(id).value);
-  const step=Number(interval), count=step===300?12:step===3600?24:14;
-  const start=(Math.floor(data.at/1000/300)-count*step/300+1)*300;
-  subset=data.rows.filter(r=>r.bucket>=start&&(mode==='all'||r.setup===(mode==='setup'))&&(company==='all'||company===r.site)&&(area==='all'||area===r.surface));
+  const [mode,company,interval,area,signal]=controls.map(id=>$(id).value);
+  const step=Number(interval), count=step===60?15:step===300?12:24;
+  const start=(Math.floor(data.at/60000)-count*step/60+1)*60;
+  const scoped=data.rows.filter(r=>r.bucket>=start&&(mode==='all'||r.setup===(mode==='setup'))&&(company==='all'||company===r.site)&&(area==='all'||area===r.surface));
+  subset=scoped.filter(r=>signal==='all'||r[signal]);
+  const bursts=new Set(scoped.filter(r=>r.burst).map(r=>[r.site,r.bucket,r.client].join('|')));
+  const hints=client=>nf(total(scoped.filter(r=>r.client===client)));
+  $('triage').classList.toggle('flag',bursts.size>0||scoped.some(r=>r.hint));
+  const legacy=scoped.some(r=>r.seconds===300);
+  $('observations').innerHTML='artex-enrich <strong>'+hints('artex-enrich')+'</strong> &nbsp; · &nbsp; norma <strong>'+hints('norma')+'</strong> &nbsp; · &nbsp; Scan bursts <strong>'+nf(bursts.size)+'</strong>'+(legacy?' &nbsp; · &nbsp; Earlier five-minute data predates detection.':'');
   const setup=total(subset.filter(r=>r.setup));
   $('note').textContent=(data.truncated?'Row limit reached. Showing partial results. ':'')+(mode==='setup'?'Setup and QA only. These checks include deliberate 404 and 405 responses.':mode==='all'?nf(setup)+' of these requests fall in setup or QA.':'Setup and tagged QA traffic excluded.')+(!subset.length?' No matching counts in this window.':'');
   const num=surface=>total(subset.filter(row=>row.surface===surface));
@@ -161,7 +233,7 @@ function draw(){
   const sum=b=>b.finance+b.health;
   const max=Math.max(1,...buckets.map(sum));
   $('bars').innerHTML=buckets.map((b,i)=>'<div class="stack" title="'+time(start+i*step)+' ET · '+nf(sum(b))+'">'+keys.map(k=>'<i style="height:'+b[k]*85/max+'%;background:'+sites[k][1]+'"></i>').join('')+(sum(b)&&count<=14?'<b>'+nf(sum(b))+'</b>':'')+'</div>').join('');
-  $('axis').innerHTML=[time(start,step<43200),step===300?'5 min':step===3600?'1 hour':'12 hours',time(data.at/1000,step<43200)+' ET'].map(text=>'<span>'+text+'</span>').join('');
+  $('axis').innerHTML=[time(start,true),step===60?'1 min':step===300?'5 min':'1 hour',time(data.at/1000,true)+' ET'].map(text=>'<span>'+text+'</span>').join('');
   const rank=Object.keys(surfaces).map(k=>[surfaces[k],num(k)]).filter(pair=>pair[1]).sort((a,b)=>b[1]-a[1]);
   $('rank').innerHTML=rank.map(([key,n])=>'<div class="line"><span>'+key+'</span><div><i style="width:'+n*100/rank[0][1]+'%"></i></div><b>'+nf(n)+'</b></div>').join('')||'<p class="sub">No matching counts</p>';
   $('detail').textContent=nf(subset.length)+' aggregate rows';

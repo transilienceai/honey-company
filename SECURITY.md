@@ -6,9 +6,11 @@ This project is a defensive simulation for accounts and systems controlled by it
 
 A Worker selects its profile from a fixed binding. The public handler reads only bundled examples. A bounded MCP parser accepts at most 4 KiB of JSON input, checks a supplied Origin, supports fixed read-only calls and never executes commands or fetches external destinations. Other application writes return 405. Responses have no sign-in forms, cookies or client-side scripts.
 
-The asynchronous counter classifies a request in memory and writes a five-minute bucket, fixed surface and action, method class, broad client hint, HTTP status and count. The application does not persist query strings, raw paths, request bodies, IP addresses, credentials or visitor IDs. The platform can process or retain separate operational metadata. Review edge logging, backups and jurisdiction requirements before a public deployment.
+The asynchronous counter classifies a request in memory and writes a one-minute bucket, fixed surface and action, method class, fixed client category, HTTP status and count. The application does not persist query strings, raw paths, request bodies, IP addresses, credentials or visitor IDs. The platform can process or retain separate operational metadata. Review edge logging, backups and jurisdiction requirements before a public deployment.
 
 The Worker binding can access its dedicated database. Anyone with deployment access can change its code. Restrict cloud access and keep D1 isolated. The operator dashboard uses local Wrangler authority, runs on loopback, and contains browser-side code for filtering and export. Others with local access may be able to read it. Never expose the dashboard through a public route or tunnel.
+
+New counts expire after a day at the next hourly cleanup. Provider recovery windows and downloaded files follow separate policies. The AWS and Kubernetes documents have no network client or credentials. Do not attach a cloud account, expose a local emulator or populate examples with real account IDs.
 
 ## Limitations
 

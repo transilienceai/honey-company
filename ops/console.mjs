@@ -6,17 +6,19 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../src/worker.mjs';
+import {previewBase} from './configure.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const run=promisify(execFile);
 const host='127.0.0.1';
 const sites=['finance','health'];
 const remote=process.argv.includes('--remote');
+const base=previewBase();
 if(process.argv.slice(2).some(x=>x!=='--remote')) throw Error('Usage: node ops/console.mjs [--remote]');
 const epoch=Math.floor(Date.now()/300000)*300;
 const boundary=remote?Number(await readFile(root+'local/boundary.txt','utf8')):epoch;
 if(!Number.isSafeInteger(boundary)||boundary<=0||boundary%300||boundary>epoch+300) throw Error('Invalid setup cutoff');
-const sql='SELECT bucket, surface, action, verb, client, status, hits FROM counts WHERE bucket >= unixepoch()-604800 ORDER BY bucket DESC LIMIT 20001';
+const sql='SELECT bucket, surface, action, verb, client, status, hits FROM counts WHERE bucket >= unixepoch()-86400 ORDER BY bucket DESC LIMIT 20001';
 const template=await readFile(root+'ops/dashboard.html','utf8');
 const databases=new Map();
 let cache, pending;
@@ -33,7 +35,7 @@ async function build(){
   for(const site of sites){
     const results=await read(site);
     if(results.length>20000) truncated=true;
-    for(const row of results.slice(0,20000)) rows.push({...row,site,setup:row.client==='qa'||row.bucket<boundary});
+    for(const row of results.slice(0,20000)) rows.push({...row,site});
   }
   rows.sort((a,b)=>b.bucket-a.bucket);
   const data={at:Date.now(),remote,boundary,truncated,rows};
@@ -65,7 +67,7 @@ if(!remote){
     const env={SITE:site,SAMPLE:{limit:async()=>({success:true})},DB:{
       prepare:sql=>({bind:(...args)=>({run:()=>db.prepare(sql).run(...args)})})
     }};
-    listen(44171+i,site,async(req,res,origin)=>{
+    listen(base+i,site,async(req,res,origin)=>{
       let body;
       if(!['GET','HEAD'].includes(req.method)){
         const chunks=[];let bytes=0;
@@ -85,7 +87,7 @@ if(!remote){
     });
   }
 }
-listen(44173,remote?'D1 dashboard':'Offline dashboard',async(req,res)=>{
+listen(base+2,remote?'D1 dashboard':'Offline dashboard',async(req,res)=>{
   if(req.url!=='/' || req.method!=='GET'){res.writeHead(404);res.end();return;}
   res.setHeader('Content-Type','text/html; charset=utf-8');
   res.setHeader('Cache-Control','no-store');

@@ -1,4 +1,4 @@
 interface:
   display_name: "Honey Company Operations"
   short_description: "Review sampled activity and verify cleanup or shutdown"
-  default_prompt: "Use $honey-company-operations to separate QA traffic and compare five-minute counts across the two sites."
+  default_prompt: "Use $honey-company-operations to separate QA traffic and compare minute counts and probe signals across the two sites."
